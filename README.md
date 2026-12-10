@@ -10,8 +10,17 @@ import (
 	"github.com/charmbracelet/fang"
 )
 
-_ = fang.Execute(cmd.Context(), cmd, fang.WithColorSchemeFunc(eastcape.Gruvbox))
+_ = fang.Execute(cmd.Context(), cmd, fang.WithColorSchemeFunc(eastcape.Use(cmd)))
 ```
+
+`Use` registers a persistent `--theme` flag, so the theme can be picked at runtime without recompiling.
+
+```sh
+myapp --theme catppuccin
+EASTCAPE_THEME=dracula myapp
+```
+
+When no flag or environment is given, the theme is read from `~/.config/mathrock/eastcape.json`. Save a default with `eastcape.Set("nord")`, or point `EASTCAPE_CONFIG` at another file.
 
 Every theme is a `fang.ColorSchemeFunc`, so it follows the terminal light or dark background automatically. Themes with both variants switch between their light and dark palettes; dark-only themes keep their palette in both modes.
 

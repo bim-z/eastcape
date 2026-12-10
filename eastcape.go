@@ -1,12 +1,23 @@
 package eastcape
 
 import (
+	"encoding/json"
+	"errors"
 	"image/color"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/fang"
+	"github.com/spf13/cobra"
 )
+
+const fallback = "gruvbox"
+
+type setting struct {
+	Theme string `json:"theme"`
+}
 
 type Theme struct {
 	Name string
@@ -60,6 +71,73 @@ func Get(name string) (fang.ColorSchemeFunc, bool) {
 		}
 	}
 	return nil, false
+}
+
+func Path() (string, error) {
+	if custom := strings.TrimSpace(os.Getenv("EASTCAPE_CONFIG")); custom != "" {
+		return custom, nil
+	}
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "mathrock", "eastcape.json"), nil
+}
+
+func Name() string {
+	name := strings.TrimSpace(os.Getenv("EASTCAPE_THEME"))
+	if name != "" {
+		if _, ok := Get(name); ok {
+			return strings.ToLower(name)
+		}
+	}
+	var cfg setting
+	path, err := Path()
+	if err == nil {
+		data, err := os.ReadFile(path)
+		if err == nil && json.Unmarshal(data, &cfg) == nil {
+			if _, ok := Get(cfg.Theme); ok {
+				return strings.ToLower(cfg.Theme)
+			}
+		}
+	}
+	return fallback
+}
+
+func Set(name string) error {
+	name = strings.TrimSpace(name)
+	if _, ok := Get(name); !ok {
+		return errors.New("unknown theme: " + name)
+	}
+	path, err := Path()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	data, err := json.MarshalIndent(setting{Theme: strings.ToLower(name)}, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(data, '\n'), 0o600)
+}
+
+func Resolve() fang.ColorSchemeFunc {
+	fn, _ := Get(Name())
+	return fn
+}
+
+func Use(cmd *cobra.Command) fang.ColorSchemeFunc {
+	var name string
+	cmd.PersistentFlags().StringVar(&name, "theme", Name(), "Color theme")
+	return func(c lipgloss.LightDarkFunc) fang.ColorScheme {
+		fn, ok := Get(name)
+		if !ok {
+			fn, _ = Get(fallback)
+		}
+		return fn(c)
+	}
 }
 
 func hex(s string) color.Color {
